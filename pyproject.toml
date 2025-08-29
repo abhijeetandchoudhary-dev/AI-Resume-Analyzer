@@ -4,4 +4,9 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pdfminer-six>=20250506",
+    "scikit-learn>=1.7.1",
+    "sentence-transformers>=5.1.0",
+    "streamlit>=1.49.0",
+]

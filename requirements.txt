@@ -1,0 +1,4 @@
+pdfminer-six>=20250506
+scikit-learn>=1.7.1
+sentence-transformers>=5.1.0
+streamlit>=1.49.0
