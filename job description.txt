@@ -1,0 +1,11 @@
+We are seeking a skilled Backend Developer to join our fast-paced engineering team. The ideal candidate will have experience with Python, RESTful APIs, and cloud infrastructure. Responsibilities include:
+- Designing and implementing scalable backend systems
+- Integrating third-party APIs and services
+- Writing clean, maintainable code with unit tests
+- Collaborating with frontend developers and DevOps teams
+
+**Requirements:**
+- Proficiency in Python and frameworks like FastAPI or Django
+- Experience with PostgreSQL or MongoDB
+- Familiarity with Docker, CI/CD pipelines, and cloud platforms (AWS/GCP)
+- Strong problem-solving and communication skills
