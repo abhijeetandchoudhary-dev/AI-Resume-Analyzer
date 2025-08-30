@@ -1,78 +1,70 @@
 import os
-# To perform Regular Expression Functions
 import re
-
 import streamlit as st
-# Loading API Key from .env file
 from dotenv import load_dotenv
-from groq import Groq  # API to use LLM's
+from groq import Groq
 from pdfminer.high_level import extract_text
-# To generate Embeddings of text
 from sentence_transformers import SentenceTransformer
-# To get Similarity Score of Resume and Job Description
 from sklearn.metrics.pairwise import cosine_similarity
 
-# Load environment variables from .env
-load_dotenv()
+# --- Constants ---
+SENTENCE_TRANSFORMER_MODEL = "all-MiniLM-L6-v2"
+# GROQ_MODEL = "llama3-8b-8192"
+GROQ_MODEL = "openai/gpt-oss-20b"
+MAX_SCORE_PER_POINT = 5
 
-# Fetch the key from the environment
+# --- Load Environment Variables ---
+load_dotenv()
 api_key = os.getenv("GROQ_API_KEY")
 
-
-#  Session States to store values
+# --- Streamlit Session State Initialization ---
 if "form_submitted" not in st.session_state:
     st.session_state.form_submitted = False
-
 if "resume" not in st.session_state:
     st.session_state.resume = ""
-
 if "job_desc" not in st.session_state:
     st.session_state.job_desc = ""
 
+# --- Page Configuration ---
 
-# Title of the Project, change according to your style
+st.set_page_config(page_title="AI Resume Analyzer", page_icon="📝")
 st.title("AI Resume Analyzer 📝")
 
-# <--- Definig Functions ---> #
-
-
+# --- Functions ---
 def extract_text_from_pdf(pdf_file):
-    text = extract_text(pdf_file)
-    return text
+    """Extracts text from a PDF file."""
+    try:
+        return extract_text(pdf_file)
+    except Exception as e:
+        st.error(f"Error extracting text from PDF: {e}")
+        return None
 
-
-def generate_embeddings(text):
-    model = SentenceTransformer("all-MiniLM-L6-v2")
-    embeddings = model.encode(text)
-    return embeddings
-
+def generate_embeddings(text, model_name=SENTENCE_TRANSFORMER_MODEL):
+    """Generates text embeddings using a sentence transformer model."""
+    model = SentenceTransformer(model_name)
+    return model.encode(text)
 
 def calculate_similarity(embedding1, embedding2):
-    similarity = cosine_similarity([embedding1], [embedding2])
-    return similarity[0][0]
-
-
-def analyze_resume(resume_text, job_desc_text):
-    resume_embedding = generate_embeddings(resume_text)
-    job_desc_embedding = generate_embeddings(job_desc_text)
-    similarity = calculate_similarity(resume_embedding, job_desc_embedding)
-    return similarity
-
+    """Calculates the cosine similarity between two embeddings."""
+    return cosine_similarity([embedding1], [embedding2])[0][0]
 
 def get_report(resume_text, job_desc_text):
+    """Generates an analysis report using the Groq API."""
+    if not api_key:
+        st.error("Groq API key not found. Please set it in your .env file.")
+        return None
+
     client = Groq(api_key=api_key)
     prompt = f"""
     # Context:
-    - You are an AI Resume Analyzer, you will be given Candidate's resume and Job Description of the role he is applying for.
+    - You are an AI Resume Analyzer. You will be given a candidate's resume and a job description.
 
     # Instruction:
-    - Analyze candidate's resume based on the possible points that can be extracted from job description,and give your evaluation on each point with the criteria below:  
-    - Consider all points like required skills, experience,etc that are needed for the job role.
-    - Calculate the score to be given (out of 5) for every point based on evaluation at the beginning of each point with a detailed explanation.  
-    - If the resume aligns with the job description point, mark it with ✅ and provide a detailed explanation.  
-    - If the resume doesn't align with the job description point, mark it with ❌ and provide a reason for it.  
-    - If a clear conclusion cannot be made, use a ⚠️ sign with a reason.  
-    - The Final Heading should be "Suggestions to improve your resume:" and give where and what the candidate can improve to be selected for that job role.
+    - Analyze the candidate's resume against the job description.
+    - Evaluate each point from the job description and score it out of {MAX_SCORE_PER_POINT}.
+    - Use ✅ if the resume aligns with a point, ❌ if it doesn't, and ⚠️ if uncertain.
+    - Provide a detailed explanation for each point's score.
+    - Conclude with a "Suggestions to improve your resume:" section.
 
     # Inputs:
     Candidate Resume: {resume_text}
@@ -80,103 +72,83 @@ def get_report(resume_text, job_desc_text):
     Job Description: {job_desc_text}
 
     # Output:
-    - Each any every point should be given a score (example: 3/5 ). 
-    - Mention the scores and  relevant emoji at the beginning of each point and then explain the reason.
+    - Start each point with the score (e.g., 3/5) and the corresponding emoji.
     """
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-20b",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        temperature=1,
-        max_completion_tokens=8192,
-        top_p=1,
-        reasoning_effort="medium",
-        # stream=True,
-        stop=None
-    )
-    return response.choices[0].message.content
-
+    try:
+        response = client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.7,
+            max_tokens=8192,
+            top_p=1,
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        st.error(f"An error occurred while generating the report: {e}")
+        return None
 
 def extract_scores(text):
+    """Extracts numerical scores from the report text."""
     pattern = r'(\d+(?:\.\d+)?)/5'
     scores = re.findall(pattern, text)
     return [float(score) for score in scores]
 
-
-# Displays Form only if the form is not submitted
+# --- Main Application Logic ---
 if not st.session_state.form_submitted:
-    with st.form("my_form"):
-
-        # Taking input a Resume (PDF) file
-        resume_file = st.file_uploader(
-            label="Upload your Resume/CV in PDF format", type="pdf")
-
-        # Taking input Job Description
-        st.session_state.job_desc = st.text_area(
-            "Enter the Job Description of the role you are applying for:", placeholder="Job Description...")
-
-        # Form Submission Button
+    with st.form("analysis_form"):
+        resume_file = st.file_uploader("Upload Resume (PDF)", type="pdf")
+        job_desc_input = st.text_area("Paste Job Description", height=200)
         submitted = st.form_submit_button("Analyze")
+
         if submitted:
-
-            #  Allow only if Both Resume and Job Description are Submitted
-            if st.session_state.job_desc and resume_file:
-                st.info("Extracting Information")
-
-                # Calling the function to extract text from Resume
-                st.session_state.resume = extract_text_from_pdf(resume_file)
-
-                st.session_state.form_submitted = True
-                st.rerun()                 # Refresh the page to close the form and give results
-
-            # Donot allow if not uploaded
+            if resume_file and job_desc_input:
+                with st.spinner("Analyzing..."):
+                    st.session_state.resume = extract_text_from_pdf(resume_file)
+                    st.session_state.job_desc = job_desc_input
+                    if st.session_state.resume:
+                        st.session_state.form_submitted = True
+                        st.rerun()
             else:
-                st.warning(
-                    "Please Upload both Resume and Job Description to analyze")
-
+                st.warning("Please upload a resume and provide a job description.")
 
 if st.session_state.form_submitted:
-    score_place = st.info("Generating Scores...")
+    resume_text = st.session_state.resume
+    job_desc_text = st.session_state.job_desc
 
-    # Call the function to get ATS Score
-    ats_score = analyze_resume(
-        st.session_state.resume, st.session_state.job_desc)
+    # --- Similarity Score ---
+    with st.spinner("Calculating similarity score..."):
+        resume_embedding = generate_embeddings(resume_text)
+        job_desc_embedding = generate_embeddings(job_desc_text)
+        similarity_score = calculate_similarity(resume_embedding, job_desc_embedding)
 
-    col1, col2 = st.columns(2, border=True)
-    with col1:
-        st.write("Few ATS uses this score to shortlist candidates, Similarity Score:")
-        st.subheader(str(ats_score))
+    # --- AI Report ---
+    with st.spinner("Generating AI analysis report..."):
+        report = get_report(resume_text, job_desc_text)
 
-    # Call the function to get the Analysis Report from LLM (Groq)
-    report = get_report(st.session_state.resume, st.session_state.job_desc)
+    if report:
+        report_scores = extract_scores(report)
+        if report_scores:
+            avg_score = sum(report_scores) / (MAX_SCORE_PER_POINT * len(report_scores))
+        else:
+            avg_score = 0.0
 
-    # Calculate the Average Score from the LLM Report
-    # Example : [3/5, 4/5, 5/5,...]
-    report_scores = extract_scores(report)
-    avg_score = sum(report_scores) / (5*len(report_scores))  # Example: 2.4
+        st.subheader("Analysis Results")
+        col1, col2 = st.columns(2)
+        with col1:
+            st.metric("Similarity Score", f"{similarity_score:.2f}")
+        with col2:
+            st.metric("AI Report Average Score", f"{avg_score:.2f}")
 
-    with col2:
-        st.write("Total Average score according to our AI report:")
-        st.subheader(str(avg_score))
-    score_place.success("Scores generated successfully!")
+        st.subheader("AI Generated Analysis Report")
+        st.markdown(report, unsafe_allow_html=True)
 
-    st.subheader("AI Generated Analysis Report:")
+        st.download_button(
+            label="Download Report",
+            data=report,
+            file_name="analysis_report.txt",
+            mime="text/plain",
+        )
 
-    # Displaying Report
-    st.markdown(f"""
-            <div style='text-align: left; background-color: #000000; padding: 10px; border-radius: 10px; margin: 5px 0;'>
-                {report}
-            </div>
-            """, unsafe_allow_html=True)
-
-    # Download Button
-    st.download_button(
-        label="Download Report",
-        data=report,
-        file_name="report.txt",
-        icon=":material/download:",
-    )
+    if st.button("Analyze Another"):
+        st.session_state.form_submitted = False
+        st.rerun()
