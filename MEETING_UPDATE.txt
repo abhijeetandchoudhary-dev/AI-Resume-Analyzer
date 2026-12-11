@@ -1,0 +1,44 @@
+================================================================================
+MEETING UPDATE — PROJECT 3: RESUMEMATCH STUDIO (AI RESUME ANALYZER)
+Folder: A:\tech fortune internship\projects\AI-Resume-Analyzer
+================================================================================
+
+1. WHAT THIS PROJECT DOES
+-----------------------
+An AI-powered resume screening and job matching studio that parses PDF
+resumes, computes semantic similarity against a job description, scores each
+requirement out of 5, and generates actionable improvement suggestions.
+
+2. HOW EVERYTHING WORKS (CURRENT ARCHITECTURE)
+----------------------------------------------
+- Backend (analyzer_core.py + server.py):
+  * FastAPI server on http://127.0.0.1:8002 with REST endpoints for health,
+    analysis (/api/analyze), history (/api/analyses), and report downloads.
+  * Extracts PDF text via pdfminer.six and computes semantic similarity using
+    SentenceTransformer (all-MiniLM-L6-v2) + scikit-learn cosine similarity.
+  * Evaluates job description requirements using local Ollama (llama3.2:1b
+    with trust_env=False), Google Gemini, or Groq Cloud.
+  * Saves recent evaluations in data/analyses.json for quick switching.
+- Custom SaaS Frontend (static/index.html, styles.css, app.js, effects.js):
+  * Dark & Light themes with 3 workspaces: Analyze Studio, Cards Pinch Deck,
+    and Full Report.
+  * Motion FX: Cards Pinch interactive spread/squeeze deck, 3D Flip Cards on
+    each scored requirement, Click Path Reveal, Particle Disintegration on
+    history delete, and Object Click Momentum.
+
+3. KEY CHANGES MADE FROM THE ORIGINAL VERSION
+---------------------------------------------
+- Replaced the basic single-page Streamlit script (main.py) with a modular
+  FastAPI + custom SaaS SPA (analyzer_core.py, server.py, static/).
+- Fixed previous Gemini merge/syntax issues and added full local Ollama
+  (llama3.2:1b) support with zero paid API required.
+- Added persistent analysis history, structured X/5 requirement flip cards,
+  and the interactive Cards Pinch comparison deck.
+- Added automated unit & API tests (tests/test_analyzer.py, 2/2 passing).
+
+4. CURRENT STATUS (FOR MEETING)
+-------------------------------
+- Status: Redesigned, tested (2/2 pytest tests pass), and running live on
+  http://127.0.0.1:8002 connected to local Ollama (llama3.2:1b).
+- One-click launch: run.bat
+================================================================================

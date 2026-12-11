@@ -1,5 +1,6 @@
 import os
 import re
+import requests
 import streamlit as st
 from dotenv import load_dotenv
 from groq import Groq
@@ -11,11 +12,15 @@ from sklearn.metrics.pairwise import cosine_similarity
 SENTENCE_TRANSFORMER_MODEL = "all-MiniLM-L6-v2"
 # GROQ_MODEL = "llama3-8b-8192"
 GROQ_MODEL = "openai/gpt-oss-20b"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
 MAX_SCORE_PER_POINT = 5
 
 # --- Load Environment Variables ---
 load_dotenv()
 api_key = os.getenv("GROQ_API_KEY")
+gemini_api_key = os.getenv("GEMINI_API_KEY")
 
 # --- Streamlit Session State Initialization ---
 if "form_submitted" not in st.session_state:
@@ -29,6 +34,22 @@ if "job_desc" not in st.session_state:
 
 st.set_page_config(page_title="AI Resume Analyzer", page_icon="📝")
 st.title("AI Resume Analyzer 📝")
+
+with st.sidebar:
+    st.subheader("LLM Settings")
+    ui_gemini_key = st.text_input(
+        "Gemini API Key",
+        type="password",
+        help="Optional if GEMINI_API_KEY is already set in .env",
+    )
+    active_gemini_key = ui_gemini_key.strip() or (gemini_api_key.strip() if gemini_api_key else "")
+
+if active_gemini_key:
+    st.caption(f"LLM Backend: Google Gemini ({GEMINI_MODEL})")
+elif api_key:
+    st.caption(f"LLM Backend: Groq ({GROQ_MODEL})")
+else:
+    st.caption(f"LLM Backend: Local Ollama ({OLLAMA_MODEL})")
 
 # --- Functions ---
 def extract_text_from_pdf(pdf_file):
@@ -49,12 +70,7 @@ def calculate_similarity(embedding1, embedding2):
     return cosine_similarity([embedding1], [embedding2])[0][0]
 
 def get_report(resume_text, job_desc_text):
-    """Generates an analysis report using the Groq API."""
-    if not api_key:
-        st.error("Groq API key not found. Please set it in your .env file.")
-        return None
-
-    client = Groq(api_key=api_key)
+    """Generates an analysis report using Groq API (if configured) or local Ollama LLM."""
     prompt = f"""
     # Context:
     - You are an AI Resume Analyzer. You will be given a candidate's resume and a job description.
@@ -74,17 +90,93 @@ def get_report(resume_text, job_desc_text):
     # Output:
     - Start each point with the score (e.g., 3/5) and the corresponding emoji.
     """
+
+    if active_gemini_key:
+        headers = {"x-goog-api-key": active_gemini_key, "Content-Type": "application/json"}
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 8192},
+        }
+        candidates = []
+        for m in [GEMINI_MODEL, "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-flash-latest"]:
+            if m and m not in candidates:
+                candidates.append(m)
+
+        try:
+            last_resp = None
+            for model_name in candidates:
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                    headers=headers,
+                    json=payload,
+                    timeout=60,
+                )
+                last_resp = resp
+                if resp.status_code == 404:
+                    continue
+                resp.raise_for_status()
+                return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+            # If all preset names returned 404, discover available models for this key
+            models_resp = requests.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                headers={"x-goog-api-key": active_gemini_key},
+                timeout=30,
+            )
+            models_resp.raise_for_status()
+            available = [
+                m["name"].removeprefix("models/")
+                for m in models_resp.json().get("models", [])
+                if "generateContent" in m.get("supportedGenerationMethods", [])
+            ]
+            flash_models = [m for m in available if "flash" in m.lower()] or available
+            for model_name in flash_models:
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                    headers=headers,
+                    json=payload,
+                    timeout=60,
+                )
+                if resp.status_code == 200:
+                    return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+            if last_resp is not None:
+                last_resp.raise_for_status()
+            raise RuntimeError("No Gemini models supporting generateContent were found for this API key.")
+        except Exception as e:
+            st.error(f"An error occurred while generating the report via Gemini: {e}")
+            return None
+
+    if api_key:
+        client = Groq(api_key=api_key)
+        try:
+            response = client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.7,
+                max_tokens=8192,
+                top_p=1,
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            st.error(f"An error occurred while generating the report via Groq: {e}")
+            return None
+
     try:
-        response = client.chat.completions.create(
-            model=GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.7,
-            max_tokens=8192,
-            top_p=1,
+        resp = requests.post(
+            f"{OLLAMA_BASE_URL.rstrip('/')}/api/chat",
+            json={
+                "model": OLLAMA_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": False,
+                "options": {"temperature": 0.7},
+            },
+            timeout=120,
         )
-        return response.choices[0].message.content
+        resp.raise_for_status()
+        return resp.json()["message"]["content"]
     except Exception as e:
-        st.error(f"An error occurred while generating the report: {e}")
+        st.error(f"An error occurred while generating the report via local Ollama ({OLLAMA_MODEL}): {e}")
         return None
 
 def extract_scores(text):
@@ -125,6 +217,7 @@ if st.session_state.form_submitted:
     with st.spinner("Generating AI analysis report..."):
         report = get_report(resume_text, job_desc_text)
 
+    st.subheader("Analysis Results")
     if report:
         report_scores = extract_scores(report)
         if report_scores:
@@ -148,6 +241,8 @@ if st.session_state.form_submitted:
             file_name="analysis_report.txt",
             mime="text/plain",
         )
+    else:
+        st.metric("Similarity Score", f"{similarity_score:.2f}")
 
     if st.button("Analyze Another"):
         st.session_state.form_submitted = False

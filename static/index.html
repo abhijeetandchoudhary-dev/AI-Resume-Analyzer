@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResumeMatch Studio — AI Resume Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <canvas id="particle-canvas" aria-hidden="true"></canvas>
+  <div id="click-reveal-overlay" aria-hidden="true"></div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">◈</div>
+        <div>
+          <div class="brand-title">ResumeMatch</div>
+          <div class="brand-sub">AI Talent Studio</div>
+        </div>
+      </div>
+
+      <div class="panel-block">
+        <label class="label">LLM Backend</label>
+        <select id="backend-select" class="input">
+          <option value="ollama">Ollama (Local, Free)</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="groq">Groq Cloud</option>
+        </select>
+
+        <div id="ollama-model-wrap">
+          <label class="label">Local Model</label>
+          <select id="ollama-model-select" class="input"></select>
+        </div>
+
+        <div id="api-key-wrap" class="hidden">
+          <label class="label">API Key</label>
+          <input type="password" id="api-key-input" class="input" placeholder="Optional if set in .env" />
+        </div>
+
+        <div class="status-pill offline" id="status-pill">
+          <span class="dot"></span>
+          <span id="status-text">Checking Ollama...</span>
+        </div>
+      </div>
+
+      <div class="history-section">
+        <div class="label">Recent Analyses</div>
+        <div id="history-list" class="history-list">
+          <div class="empty">No analyses yet.</div>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <button class="btn-subtle momentum-btn" id="btn-theme">☀️ Light</button>
+        <button class="btn-subtle momentum-btn active" id="btn-fx">✨ FX</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1>AI Resume Analyzer &amp; Job Matching</h1>
+          <p class="muted">Upload a PDF resume, paste a job description, and inspect requirement-level alignment.</p>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active momentum-btn" data-tab="studio">Analyze Studio</button>
+          <button class="tab-btn momentum-btn" data-tab="pinch">Cards Pinch Deck</button>
+          <button class="tab-btn momentum-btn" data-tab="report">Full Report</button>
+        </div>
+      </header>
+
+      <!-- TAB 1: ANALYZE STUDIO -->
+      <section class="tab-pane active" id="tab-studio">
+        <form id="analyze-form" class="analyze-grid">
+          <div class="card">
+            <h3>1. Candidate Resume (PDF)</h3>
+            <label class="dropzone" for="resume-file">
+              <input type="file" id="resume-file" accept=".pdf" required hidden />
+              <div class="drop-icon">📄</div>
+              <div id="resume-label">Click to select a PDF resume</div>
+            </label>
+            <div class="kpi-pair hidden" id="score-kpis">
+              <div class="kpi">
+                <span>Semantic Similarity</span>
+                <strong id="kpi-sim">—</strong>
+              </div>
+              <div class="kpi">
+                <span>AI Match Score</span>
+                <strong id="kpi-avg">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>2. Target Job Description</h3>
+            <textarea id="job-desc" rows="9" class="input textarea" placeholder="Paste the job description or key requirements here..." required></textarea>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary momentum-btn" id="btn-analyze">Analyze Match ↗</button>
+              <button type="button" class="btn-subtle momentum-btn hidden" id="btn-download">📥 Download Report</button>
+            </div>
+          </div>
+        </form>
+
+        <div id="flip-cards-section" class="hidden">
+          <div class="section-head">
+            <h3>Requirement Breakdown (Click any card to flip ↻)</h3>
+          </div>
+          <div id="req-cards-grid" class="req-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CARDS PINCH DECK -->
+      <section class="tab-pane" id="tab-pinch">
+        <div class="card pinch-controls">
+          <div>
+            <h3>Interactive Cards Pinch Deck</h3>
+            <p class="muted">Pinch/squeeze cards together or fan them apart to scan scores vs gaps (drag slider or scroll wheel).</p>
+          </div>
+          <div class="pinch-slider-wrap">
+            <label for="pinch-range">Spread / Pinch</label>
+            <input type="range" id="pinch-range" min="-45" max="36" value="14" />
+          </div>
+        </div>
+        <div class="pinch-stage" id="pinch-stage">
+          <div class="empty">Run an analysis first to populate the interactive Cards Pinch deck.</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: FULL REPORT -->
+      <section class="tab-pane" id="tab-report">
+        <div class="card report-card">
+          <div class="section-head">
+            <h3 id="report-title">Full Evaluation Report</h3>
+            <button type="button" class="btn-subtle momentum-btn hidden" id="btn-download-2">📥 Download .txt</button>
+          </div>
+          <div id="report-body" class="report-body">
+            <div class="empty">Run an analysis to view the full evaluation report.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/effects.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
