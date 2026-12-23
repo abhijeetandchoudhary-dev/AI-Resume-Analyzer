@@ -37,8 +37,8 @@ This project is an AI-powered resume analyzer that helps you evaluate how well a
 1. **Clone the repository**:
 
     ```bash
-    git clone https://github.com/HanyMedhat10/CV-Analysis-AI.git
-    cd CV-Anlysis-AI
+    git clone https://github.com/abhijeetandchoudhary-dev/AI-Resume-Analyzer.git
+    cd AI-Resume-Analyzer
     ```
 
 2. **Create a virtual environment and activate it**:
