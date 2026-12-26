@@ -44,8 +44,8 @@ This project is an AI-powered resume analyzer that helps you evaluate how well a
 2. **Create a virtual environment and activate it**:
 
     ```bash
-    python -m venv venv
-    venv\Scripts\activate
+    python -m venv .venv
+    .venv\Scripts\activate
     ```
 
 3. **Install the required dependencies**:
