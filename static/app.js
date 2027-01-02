@@ -2,7 +2,7 @@
  * ResumeMatch Studio Frontend
  */
 (() => {
-  const state = { theme: "dark", currentAnalysis: null, analyses: [] };
+  const state = { currentAnalysis: null, analyses: [] };
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(s) {
@@ -52,9 +52,8 @@
         renderAnalysis(item);
       });
       row.querySelector(".btn-del").addEventListener("click", async () => {
-        window.ResumeMatchFX.disintegrateElement(row);
         await fetch(`/api/analyses/${item.id}`, { method: "DELETE" });
-        setTimeout(loadHistory, 180);
+        loadHistory();
       });
       list.appendChild(row);
     }
@@ -130,28 +129,11 @@
     });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+      btn.addEventListener("click", () => {
         const target = btn.dataset.tab;
-        window.ResumeMatchFX.triggerClickReveal(e, "rgba(99, 102, 241, 0.14)", () => {
-          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
-          document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
-        });
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
       });
-    });
-
-    $("btn-theme").addEventListener("click", (e) => {
-      const next = state.theme === "dark" ? "light" : "dark";
-      window.ResumeMatchFX.triggerClickReveal(e, next === "light" ? "rgba(245,247,251,0.9)" : "rgba(11,13,18,0.9)", () => {
-        state.theme = next;
-        document.documentElement.setAttribute("data-theme", next);
-        e.currentTarget.textContent = next === "dark" ? "☀️ Light" : "🌙 Dark";
-      });
-    });
-
-    $("btn-fx").addEventListener("click", (e) => {
-      const next = !window.ResumeMatchFX.isEnabled();
-      window.ResumeMatchFX.setEnabled(next);
-      e.currentTarget.classList.toggle("active", next);
     });
 
     $("pinch-range").addEventListener("input", (e) => {
@@ -204,7 +186,6 @@
 
   async function init() {
     bindEvents();
-    window.ResumeMatchFX.initMomentum();
     await loadHealth();
     await loadHistory();
   }
